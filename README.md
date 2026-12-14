@@ -25,7 +25,7 @@ flowchart TD
     CW -->|7% demo target| Web
 ```
 
-[Detailed architecture and six pillars](architecture.html) · [Demo walkthrough](DEMO.md) · [Test evidence](EVIDENCE.md)
+[Detailed architecture and six pillars](architecture.html) · [Test evidence](EVIDENCE.md)
 
 ## Try it locally
 
@@ -43,7 +43,7 @@ Open http://127.0.0.1:8080 and select **Get demo pass**. Stop with Ctrl+C.
 ## Start the evaluation
 
 1. In Mumbai, open CloudFormation → UC01-CampusPulse → Outputs. Use **Portal**. A completed stack can precede healthy targets. Check EC2 → Target groups → the group named by TargetGroup → Targets for two healthy instances in separate AZs.
-2. Open architecture.html in a browser. Show the six pillars below the diagram. Use DEMO.md for the team script.
+2. Open architecture.html in a browser. Show the six pillars below the diagram.
 3. Open CloudWatch → Dashboards → UC01-CampusPulse-Pulse. Select the last 30 minutes, refresh every minute. Open EC2 → Auto Scaling groups → Group output → Activity in another tab.
 4. Click Get demo pass once. Note the code and the count. Refresh until the server label changes. The count should persist. The label comes from the server that handled the data request. The ALB can select the same server twice.
 5. Run **one** test below. Record baseline, CPU, desired capacity, scaling cause and healthy target count with timestamps. Wait for new instances to boot. Save screenshots outside the stack before cleanup.
