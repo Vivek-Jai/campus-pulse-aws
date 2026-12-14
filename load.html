@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><meta charset="UTF-8"><title>Campus Pulse • Scaling test</title>
+<style>body{max-width:760px;margin:8vh auto;font:18px system-ui;color:#103c32;background:#f6f5ef}input,button{padding:14px;font:inherit;border:1px solid #597a70;border-radius:8px}input{width:94%;margin:15px 0}button{background:#d7fc71}pre{font-size:15px;white-space:pre-wrap}</style>
+<h1>Campus Pulse / CPU test</h1>Paste your own UC01 CloudFormation Portal output. Four workers, up to six minutes, capped at 40 requests per second. This sends synthetic work only. Verify HTTP results and scaling in CloudWatch.
+<input aria-label="Portal URL" id="url" placeholder="http://UC01-C-Balan-….ap-south-1.elb.amazonaws.com">
+<button id="run">Start once</button> <button id="stop">Stop</button><pre id="stats"></pre>
+<script>
+const stats=document.querySelector('#stats'),run=document.querySelector('#run');
+let stopped=true;
+document.querySelector('#stop').onclick=()=>stopped=true;
+run.onclick=async()=>{
+const host=document.querySelector('#url').value.trim().replace(/\/$/,'');
+if(!/^http:\/\/uc01-c-balan-[a-z0-9-]+\.ap-south-1\.elb\.amazonaws\.com$/i.test(host)){stats.textContent='Check the Portal output for UC01-CampusPulse.';return}
+stopped=false;run.disabled=true;
+let start=Date.now(),sent=0,errors=0;
+const show=()=>stats.textContent=new Date(start).toISOString()+' • '+Math.round((Date.now()-start)/1000)+' s • '+sent+' attempts • '+errors+' network errors';
+async function worker(){
+while(!stopped && Date.now()-start<360000 && errors<10){
+let t=Date.now();sent++;
+try{await fetch(host+'/preview',{mode:'no-cors',credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000)})}
+catch(e){errors++}
+await new Promise(resolve=>setTimeout(resolve,Math.max(0,100-(Date.now()-t))));
+}}
+let timer=setInterval(show,1000);await Promise.all(Array.from({length:4},worker));clearInterval(timer);show();stats.textContent+=' • stopped';run.disabled=false;
+}
+</script></html>

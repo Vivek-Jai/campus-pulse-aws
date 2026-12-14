@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Campus Pulse • Architecture</title>
+<style>body{background:#faf9f5;color:#143c35;font:16px system-ui;margin:2% auto;max-width:1100px;padding:0 20px}h1{letter-spacing:-1.8px;margin:4px 0}svg{width:100%}rect{fill:white;stroke:#a3bcb1;rx:12}text{font:600 17px system-ui;text-anchor:middle;fill:#143c35}.s{font:15px system-ui}.zone{fill:#e8f1eb;stroke:none}.dark{fill:#113e34}.light{fill:white}.arrow{stroke:#316e59;stroke-width:2;fill:none;marker-end:url(#a)}section{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 30px;font-size:14px}b{display:block;font-size:16px}small{font-weight:bold;letter-spacing:2px}@media print{@page{size:landscape;margin:8mm}body{margin:0}svg{max-height:430px}}</style>
+<small>UC01 / AWS MUMBAI</small><h1>Campus Pulse · Registration flow</h1>
+<svg viewBox="0 0 1100 524" role="img" aria-label="ALB routes requests to either web instance. Both write to the same private MySQL endpoint. CloudWatch feeds CPU metrics to Auto Scaling.">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#316e59"/></marker></defs>
+<rect x="5" y="72" width="790" height="440"/><text x="400" y="98">VPC 10.61.0.0/16 · Two Availability Zones</text>
+<rect class="zone" x="25" y="114" width="360" height="375"/><rect class="zone" x="415" y="114" width="360" height="375"/>
+<text x="205" y="140">Zone A · public 10.61.0.0/24</text><text x="595" y="140">Zone B · public 10.61.1.0/24</text>
+<text x="400" y="25">Student browser · HTTP 80 via internet gateway</text>
+<path class="arrow" d="M400 34V155"/>
+<rect class="dark" x="145" y="156" width="510" height="44"/><text class="light" x="400" y="184">Application Load Balancer · checks /health</text>
+<path class="arrow" d="M205 200V235"/><path class="arrow" d="M595 200V235"/>
+<rect x="45" y="236" width="320" height="52"/><rect x="435" y="236" width="320" height="52"/>
+<text x="205" y="268">EC2 · Python on 8080</text><text x="595" y="268">EC2 · Python on 8080</text>
+<path class="arrow" d="M205 288V321"/><path class="arrow" d="M595 288V321"/>
+<rect x="136" y="322" width="528" height="40"/><text x="400" y="348">Shared RDS writer endpoint · TLS 3306</text>
+<path class="arrow" d="M205 362V395"/>
+<rect x="45" y="396" width="290" height="72"/><rect x="465" y="396" width="290" height="72"/>
+<text x="190" y="424">MySQL primary</text><text class="s" x="190" y="449">Private · 10.61.2.0/24</text>
+<text x="610" y="424">Multi-AZ standby</text><text class="s" x="610" y="449">Private · 10.61.3.0/24</text>
+<path class="arrow" d="M335 432H463"/><text class="s" x="400" y="420">Sync</text>
+<rect x="821" y="73" width="274" height="70"/><text x="958" y="102">CloudWatch</text><text class="s" x="958" y="125">Average CPU · 1 minute</text>
+<path class="arrow" d="M958 143V220"/>
+<rect x="821" y="221" width="274" height="80"/><text x="958" y="251">Auto Scaling · 2–4</text><text class="s" x="958" y="278">Launch template · 7% CPU</text>
+<path class="arrow" d="M821 261H759"/>
+<rect x="821" y="328" width="274" height="80"/><text x="958" y="358">Secrets Manager</text><text class="s" x="958" y="385">EC2 role reads one secret</text>
+<text x="958" y="457">CloudFormation</text><text class="s" x="958" y="481">One stack owns both tiers</text>
+</svg>
+<section><div><b>Operational excellence</b>Versioned template, activity history and reproducible cleanup.</div><div><b>Security</b>Only the ALB accepts public requests. Private database, encrypted storage and no SSH.</div><div><b>Reliability</b>Two zones, automatic web replacement and synchronous database standby.</div><div><b>Performance efficiency</b>CPU tracking adds web capacity. Verify connection pressure separately.</div><div><b>Cost optimization</b>Four-instance ceiling, no NAT gateway and deletion after evaluation.</div><div><b>Sustainability</b>Scale in after demand drops and remove idle demo infrastructure.</div></section>
+<p>Zone placement is illustrative. After failover the writer may move. The standby does not handle application reads.</p></html>
