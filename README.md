@@ -40,12 +40,22 @@ Open http://127.0.0.1:8080 and select **Get demo pass**. Stop with Ctrl+C.
 
 > AWS deployment consumes credits or incurs charges. Use synthetic data only. The demo uses public HTTP and anonymous registration. See the cleanup instructions below.
 
+## Live Load Balancing Monitor
+
+Open the portal and select **Test Load Balancing** below the event cards. The monitor makes ten sequential, uncached GET requests to `/counts`. Each response identifies the Availability Zone and the last eight characters of the responding EC2 instance ID. The bars count responses out of ten attempts. Failed requests get their own cards and do not count toward any zone. Each run replaces the previous history.
+
+**Page server** identifies the instance that returned the HTML. **Registration server** identifies the server that last returned counts or a pass. A refresh makes multiple requests, so the same label can repeat even when both zones receive traffic. A single test need not split evenly. Check the ALB target health if one zone is missing repeatedly.
+
+Use the Lambda event `{"monitor":true}` for the same ten reads from AWS. This check creates no passes and does not call the CPU workload. The offline rehearsal has a single local server.
+
+When updating a running stack from two instances, CloudFormation rolls the fleet one instance at a time. It can temporarily add capacity to keep two instances in service. Allow for startup, then verify target health and the monitor on the new instances. This deployment activity is separate from CPU-driven scaling.
+
 ## Start the evaluation
 
 1. In Mumbai, open CloudFormation → UC01-CampusPulse → Outputs. Use **Portal**. A completed stack can precede healthy targets. Check EC2 → Target groups → the group named by TargetGroup → Targets for two healthy instances in separate AZs.
 2. Open architecture.html in a browser. Show the six pillars below the diagram.
 3. Open CloudWatch → Dashboards → UC01-CampusPulse-Pulse. Select the last 30 minutes, refresh every minute. Open EC2 → Auto Scaling groups → Group output → Activity in another tab.
-4. Click Get demo pass once. Note the code and the count. Refresh until the server label changes. The count should persist. The label comes from the server that handled the data request. The ALB can select the same server twice.
+4. Click **Get demo pass** once and note the count. Run **Test Load Balancing** to inspect the responding servers. Refresh to check that the count persists.
 5. Run **one** test below. Record baseline, CPU, desired capacity, scaling cause and healthy target count with timestamps. Wait for new instances to boot. Save screenshots outside the stack before cleanup.
 
 ## Test options

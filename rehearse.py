@@ -16,7 +16,7 @@ class Connection(sqlite3.Connection):
         self.close()
 def local():
     return sqlite3.connect(tmp.name+'/fest.db',factory=Connection,isolation_level=None)
-src=src.replace('import pymysql','').replace("open('zone').read()","'LOCAL / SQLite'").replace('with database() as db:\n    db.cursor()', 'database=local\nwith database() as db:\n    db.cursor()')
+src=src.replace("open('instance').read()", "'practice'").replace('import pymysql','').replace("open('zone').read()","'LOCAL'").replace('with database() as db:\n    db.cursor()', 'database=local\nwith database() as db:\n    db.cursor()')
 src=src.split("ThreadingHTTPServer((''")[0].replace('UC01 • AWS Mumbai','OFFLINE PRACTICE').replace('MySQL connected','SQLite connected')
 exec(src)
 test='--test' in sys.argv
@@ -37,7 +37,12 @@ def call(path,post=False,status=200):
     header,body=req.response.getvalue().split(b'\r\n\r\n',1)
     assert int(header.split()[1])==status
     return body
-assert b'Campus Pulse' in call('/')
+page_test=call('/')
+assert b'Campus Pulse' in page_test and b'Test Load Balancing' in page_test
+assert b'__PAGE_NODE__' not in page_test
+for _ in range(10):
+    data=json.loads(call('/counts'))
+    assert data['node'].encode() in page_test and data['count']==[0,0,0]
 assert call('/health')==b'ok'
 assert json.loads(call('/counts'))['count']==[0,0,0]
 assert len({json.loads(call('/join/'+str(i),True))['ticket'] for i in (0,1,2,2)})==4

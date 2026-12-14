@@ -173,12 +173,13 @@ Resources:
             curl -fsS --retry 5 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem -o ca.pem
             TOKEN=$(curl -sfX PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 120' http://169.254.169.254/latest/api/token)
             curl -sfH "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/placement/availability-zone >zone
+            curl -sfH "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id >instance
             cat > app.py <<'PY'
             import json,subprocess,socket,secrets,hashlib,threading
             from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
             from functools import lru_cache
             import pymysql
-            node=open('zone').read()+' / '+socket.gethostname().split('.')[0][-6:]
+            node=open('zone').read()+' / '+'…'+open('instance').read().strip()[-8:]
             events=['Code Sprint','Acoustic Night','Chess Blitz']
             slots=threading.BoundedSemaphore(3)
             @lru_cache(maxsize=1)
@@ -190,7 +191,29 @@ Resources:
                 db.cursor().execute('CREATE TABLE IF NOT EXISTS tickets (id CHAR(12) PRIMARY KEY, event INT, created TIMESTAMP DEFAULT CURRENT_TIMESTAMP)')
             page="""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Campus Pulse | KIET</title>
             <style>*{box-sizing:border-box}body{background:#f6f5ef;color:#152b26;font:17px system-ui;margin:0}main{margin:auto;width:min(94%,1050px);padding:4vh 1%}nav,footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}nav{font-weight:800}header{background:#113e34;color:#fff;padding:5%;border-radius:20px;margin:32px 0;position:relative;overflow:hidden}header:after{content:"✳";position:absolute;font-size:360px;line-height:1;color:#d7fc71;right:-35px;top:-45px}h1{font-size:clamp(40px,7vw,84px);letter-spacing:-.065em;line-height:1;margin:25px 0}small{font: bold 13px monospace;letter-spacing:1px}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:16px}article{padding:24px;border:1px solid #dadbd2;background:white;border-radius:16px}article small{color:#426454}h2{letter-spacing:-1px}button{background:#d7fc71;color:#102c22;border:0;border-radius:8px;padding:14px;font:bold 15px system-ui;cursor:pointer;width:100%}button:hover{background:#bef549}footer{font:14px monospace;margin:32px 0}output{display:block;margin:18px 0;font-weight:600}@media(max-width:780px){header:after{display:none}}</style>
-            <main><nav><span>✳ Campus Pulse</span><span>KIET / Ghaziabad</span></nav><header><small>STUDENT FEST • DEMO</small><h1>Find your event.</h1>Choose a session and get a demo pass.</header><section id="cards"></section><output aria-live="polite" id="msg"></output><footer><span id="node"></span><span>UC01 • AWS Mumbai</span></footer></main>
+            <style>
+            #monitor{background:white;border:1px solid #dadbd2;border-radius:16px;padding:22px;margin:24px 0}
+            #monitor h2{margin:0 0 6px}#monitor p{margin:6px 0 14px;font-size:15px}
+            #probe{width:auto;background:#113e34;color:white;padding:13px 22px}
+            #probe:disabled{opacity:.65;cursor:wait}
+            #zones{display:grid;gap:10px;margin:16px 0}
+            meter{display:block;width:100%;height:16px;accent-color:#147651}
+            #history{display:grid;grid-template-columns:repeat(auto-fit,minmax(152px,1fr));gap:8px;padding:0;list-style:none}
+            #history li{background:#eff4ed;padding:12px;border-radius:8px;font:14px/1.6 monospace}
+            #history li[data-zone="ap-south-1b"]{background:#e9eefe}
+            #history li.failed{background:#ffe6df}
+            #history span{display:block;color:#46574d}#status{font-weight:600}
+            </style>
+            <main><nav><span>✳ Campus Pulse</span><span>KIET / Ghaziabad</span></nav><header><small>STUDENT FEST • DEMO</small><h1>Find your event.</h1>Choose a session and get a demo pass.</header><section id="cards"></section><output aria-live="polite" id="msg"></output>
+            <div id="monitor">
+            <h2>Live Load Balancing Monitor</h2>
+            <p>Page server · <b>__PAGE_NODE__</b></p>
+            <p id="node">Reading registration server…</p>
+            <button id="probe" type="button">Test Load Balancing</button>
+            <p id="status" role="status">Send 10 read-only requests to see which servers respond.</p>
+            <div id="zones"></div><ol id="history" aria-label="Latest test, in request order"></ol>
+            <p>Each card shows the responding zone and the last 8 characters of its EC2 ID. Results can vary between runs.</p>
+            </div><footer><span>UC01 • AWS Mumbai</span></footer></main>
             <script>
             async function refresh(i){
             const msg=document.querySelector('#msg');
@@ -199,9 +222,45 @@ Resources:
             if(!r.ok)throw Error();
             let d=await r.json();
             document.querySelector('#cards').innerHTML=d.events.map((e,j)=>'<article><small>'+['01 / TECH','02 / MUSIC','03 / SPORT'][j]+'</small><h2>'+e+'</h2><p>'+d.count[j]+' registered</p><button onclick="refresh('+j+')">Get demo pass ↗</button></article>').join('');
-            document.querySelector('#node').textContent='Served by '+d.node;
+            document.querySelector('#node').textContent='Registration server · '+d.node;
             msg.textContent=d.ticket?'Registered for '+d.events[i]+' · Pass '+d.ticket:'Live registrations · MySQL connected';
             }catch(e){msg.textContent='Database unavailable. Refresh to check registrations.'}}
+            const probe=document.querySelector('#probe'),logList=document.querySelector('#history'),summary=document.querySelector('#status'),zones=document.querySelector('#zones');
+            probe.onclick=async()=>{
+             if(probe.disabled)return;
+             probe.disabled=true;
+             logList.replaceChildren();zones.replaceChildren();
+             const totals=new Map(),servers=new Set();
+             let failures=0;
+             try{
+             for(let n=1;n<=10;n++){
+             const row=document.createElement('li'),detail=document.createElement('span');
+             const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4000);
+             try{
+             const res=await fetch('/counts',{cache:'no-store',signal:controller.signal});
+             if(!res.ok)throw Error();
+             const data=await res.json();
+             const [zone,id]=data.node.split(' / ');
+             if(!zone||!id)throw Error();
+             row.dataset.zone=zone;
+             row.textContent='#'+n+'  '+zone;
+             detail.textContent=id;
+             servers.add(data.node);
+             totals.set(zone,(totals.get(zone)||0)+1);
+             }catch(e){failures++;row.className='failed';row.textContent='#'+n+'  Failed';detail.textContent='No valid response'}
+             finally{clearTimeout(timer)}
+             row.append(detail);logList.append(row);
+             zones.replaceChildren();
+             for(const [zone,count] of totals){
+             const item=document.createElement('div'),bar=document.createElement('meter');
+             bar.max=10;bar.value=count;bar.setAttribute('aria-label',zone);
+             item.textContent=zone+' · '+count+'/10';item.append(bar);zones.append(item);
+             }
+             summary.textContent=n+'/10 checked · '+totals.size+' zones · '+servers.size+' servers · '+failures+' failed';
+             if(n<10)await new Promise(resolve=>setTimeout(resolve,230));
+             }
+             }finally{probe.disabled=false}
+            };
             refresh()</script></html>"""
             class App(BaseHTTPRequestHandler):
                 def reply(self,data,kind='text/plain',status=200):
@@ -214,7 +273,7 @@ Resources:
                     self.wfile.write(body)
                 def do_GET(self):
                     if self.path=='/health':return self.reply('ok')
-                    if self.path=='/':return self.reply(page,'text/html')
+                    if self.path=='/':return self.reply(page.replace('__PAGE_NODE__',node),'text/html')
                     if self.path=='/preview':
                         if not slots.acquire(False):return self.reply('busy',status=429)
                         try:hashlib.pbkdf2_hmac('sha256',b'demo',b'preview',160000)
@@ -262,6 +321,12 @@ Resources:
   Fleet:
     Type: AWS::AutoScaling::AutoScalingGroup
     DependsOn: Listener
+    UpdatePolicy:
+      AutoScalingRollingUpdate:
+        MinInstancesInService: 2
+        MaxBatchSize: 1
+        PauseTime: PT3M
+        SuspendProcesses: [AlarmNotification, ScheduledActions, AZRebalance, HealthCheck, ReplaceUnhealthy]
     Properties:
       MinSize: '2'
       MaxSize: '4'
@@ -346,7 +411,7 @@ Resources:
                       conn.close()
               if get('/counts')!=200:
                   return 'Portal unavailable'
-              if event.get('smoke'):
+              if event.get('smoke') or event.get('monitor'):
                   import json
                   def read(path,method='GET'):
                       c=http.client.HTTPConnection(host,timeout=5)
@@ -357,6 +422,9 @@ Resources:
                           return json.loads(r.read())
                       finally:
                           c.close()
+                  if event.get('monitor'):
+                      nodes=[read('/counts')['node'] for _ in range(10)]
+                      return {'nodes':nodes,'zones':dict(collections.Counter(i.split(' / ')[0] for i in nodes))}
                   first=read('/counts')
                   pass1=read('/join/0','POST')
                   results=[read('/counts') for _ in range(8)]
